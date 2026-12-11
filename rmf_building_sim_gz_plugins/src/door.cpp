@@ -6,7 +6,7 @@
 #include <gz/sim/components/Joint.hh>
 #include <gz/sim/components/JointAxis.hh>
 #include <gz/sim/components/JointPosition.hh>
-#include <gz/sim/components/JointPositionReset.hh>
+#include <gz/sim/components/JointVelocityCmd.hh>
 #include <gz/sim/components/Name.hh>
 
 #include <rclcpp/rclcpp.hpp>
@@ -34,6 +34,7 @@ private:
   // TODO(luca) make this a parameter of the door manager
   static constexpr double PUBLISH_DT = 1.0;
   rclcpp::Node::SharedPtr _ros_node;
+  std::unique_ptr<rclcpp::executors::SingleThreadedExecutor> _executor;
   rclcpp::Publisher<DoorState>::SharedPtr _door_state_pub;
   rclcpp::Subscription<DoorRequest>::SharedPtr _door_request_sub;
 
@@ -136,9 +137,7 @@ private:
         auto target_vel = calculate_target_velocity(target_pos, cur_pos,
             _last_cmd_vel[joint_entity],
             dt, door.params);
-        ecm.CreateComponent<components::JointPositionReset>(joint_entity,
-          components::JointPositionReset(
-            {cur_pos + target_vel * dt}));
+        ecm.SetComponentData<components::JointVelocityCmd>(joint_entity, {target_vel});
         _last_cmd_vel[joint_entity] = target_vel;
       }
     }
@@ -178,6 +177,8 @@ public:
       rclcpp::init(0, nullptr);
 
     _ros_node = std::make_shared<rclcpp::Node>("rmf_simulation_door_manager");
+    _executor = std::make_unique<rclcpp::executors::SingleThreadedExecutor>();
+    _executor->add_node(_ros_node);
 
     RCLCPP_INFO(_ros_node->get_logger(),
       "Loading DoorManager");
@@ -252,7 +253,7 @@ public:
 
   void PreUpdate(const UpdateInfo& info, EntityComponentManager& ecm) override
   {
-    rclcpp::spin_some(_ros_node);
+    _executor->spin_some();
     if (_first_iteration)
     {
       _first_iteration = false;

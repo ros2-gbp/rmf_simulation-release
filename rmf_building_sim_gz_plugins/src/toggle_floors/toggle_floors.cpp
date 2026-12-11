@@ -31,7 +31,7 @@
 #include <gz/rendering/RenderEngine.hh>
 #include <gz/rendering/RenderingIface.hh>
 #include <gz/rendering/Scene.hh>
-#include <gz/transport.hh>
+#include <gz/transport/Node.hh>
 
 #include <rclcpp/rclcpp.hpp>
 #include <rmf_fleet_msgs/msg/fleet_state.hpp>
@@ -54,6 +54,7 @@ public:
 private:
 
   rclcpp::Node::SharedPtr _ros_node;
+  std::unique_ptr<rclcpp::executors::SingleThreadedExecutor> _executor;
   rclcpp::Subscription<FleetState>::SharedPtr _fleet_state_sub;
   tinyxml2::XMLDocument _config_xml;
 
@@ -85,6 +86,8 @@ toggle_floors::toggle_floors()
     rclcpp::init(0, argv);
   }
   _ros_node = std::make_shared<rclcpp::Node>("toggle_floors");
+  _executor = std::make_unique<rclcpp::executors::SingleThreadedExecutor>();
+  _executor->add_node(_ros_node);
 }
 
 toggle_floors::~toggle_floors()
@@ -182,6 +185,7 @@ void toggle_floors::LoadConfig(const tinyxml2::XMLElement* _pluginElem)
     });
 
   this->Context()->setContextProperty("qfloors", qfloors);
+  this->Context()->setContextProperty("qt_version", QVariant(QT_VERSION));
   gz::gui::App()->findChild<
     gz::gui::MainWindow*>()->installEventFilter(this);
 }
@@ -204,7 +208,7 @@ void toggle_floors::PerformRenderingOperations()
     return;
   }
 
-  rclcpp::spin_some(_ros_node);
+  _executor->spin_some();
 
   for (auto& flags_itr : _floor_changed_flags)
   {
